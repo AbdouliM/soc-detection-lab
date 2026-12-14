@@ -1,0 +1,71 @@
+<!--
+  local_rules.xml — Règles Wazuh personnalisées
+  Emplacement (Manager) : /var/ossec/etc/rules/local_rules.xml
+  Plage d'identifiants locale : 100000 à 120000
+  Test : sudo /var/ossec/bin/wazuh-logtest
+  Application : sudo systemctl restart wazuh-manager
+-->
+<group name="local,soc_lab,">
+
+  <!-- R1. Force brute SSH depuis une même IP (scénario S2, T1110)
+       5760 = « sshd: authentication failed ».
+       5 échecs en 60 s depuis la même adresse => niveau 10. -->
+  <rule id="100100" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>5760</if_matched_sid>
+    <same_source_ip />
+    <description>SOC LAB : force brute SSH depuis $(srcip) (5 echecs en 60 s)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,pci_dss_11.4,</group>
+  </rule>
+
+  <!-- R2. Création d'un compte utilisateur (scénario S4, T1136)
+       5902 = « New user added to the system ». On remonte à 12
+       car sur un serveur de production cette action doit être rare. -->
+  <rule id="100101" level="12">
+    <if_sid>5902</if_sid>
+    <description>SOC LAB : creation d'un compte utilisateur sur l'hote surveille</description>
+    <mitre>
+      <id>T1136</id>
+    </mitre>
+    <group>account_changed,</group>
+  </rule>
+
+  <!-- R3. Modification ou ajout d'un fichier dans le site web (/var/www)
+       550 = fichier modifié, 554 = fichier ajouté (syscheck).
+       Une page déposée dans /var/www peut être un webshell. -->
+  <rule id="100102" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="file">^/var/www</field>
+    <description>SOC LAB : fichier modifie ou ajoute dans /var/www ($(file))</description>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+    <group>syscheck,web_integrity,</group>
+  </rule>
+
+  <!-- R4. Modification d'un fichier sensible d'authentification -->
+  <rule id="100103" level="12">
+    <if_sid>550</if_sid>
+    <field name="file">^/etc/passwd$|^/etc/shadow$|^/etc/sudoers|^/etc/ssh/sshd_config$</field>
+    <description>SOC LAB : fichier sensible modifie ($(file))</description>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+    <group>syscheck,</group>
+  </rule>
+
+  <!-- R5. Outil de scan web dans les journaux Apache (scénario S3, T1190)
+       31100 = groupe des accès web (journal access.log). -->
+  <rule id="100104" level="8">
+    <if_sid>31100</if_sid>
+    <match>sqlmap|Nikto</match>
+    <description>SOC LAB : requete HTTP emise par un outil d'attaque (sqlmap/Nikto)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web,attack,</group>
+  </rule>
+
+</group>

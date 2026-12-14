@@ -1,0 +1,80 @@
+# =====================================================================
+#  suricata.yaml — EXTRAIT COMMENTÉ (sonde NIDS)
+#  Seules les sections modifiées par rapport au fichier par défaut
+#  (/etc/suricata/suricata.yaml) sont reproduites ici.
+#  Projet SOC — ENICarthage 3 INFO — Abdouli Mayssa, Bouajla Fatma
+# =====================================================================
+
+%YAML 1.1
+---
+
+vars:
+  address-groups:
+    # HOME_NET restreint au serveur cible : toute IP qui n'est pas la cible
+    # (donc Kali, 192.168.10.10) est considérée comme EXTERNAL_NET.
+    # Les règles « $EXTERNAL_NET -> $HOME_NET » se déclenchent donc bien
+    # sur les attaques lancées depuis Kali.
+    HOME_NET: "[192.168.10.20/32]"
+    EXTERNAL_NET: "!$HOME_NET"
+
+    HTTP_SERVERS: "$HOME_NET"
+    SSH_SERVERS: "$HOME_NET"
+
+  port-groups:
+    HTTP_PORTS: "80"
+    SSH_PORTS: "22"
+
+# ---------------------------------------------------------------------
+# Journal par défaut et sortie eve.json (lue par le Universal Forwarder)
+# ---------------------------------------------------------------------
+default-log-dir: /var/log/suricata/
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      # Un événement JSON par ligne : format attendu par Splunk (props.conf)
+      types:
+        - alert:
+            payload: no
+            payload-printable: yes   # utile pour l'investigation (requête HTTP lisible)
+            http-body-printable: yes
+            metadata: yes
+        - http:
+            extended: yes            # ajoute user-agent, méthode, statut
+        - dns
+        - ssh
+        - flow
+        - anomaly
+        - stats:
+            totals: yes
+            threads: no
+
+# ---------------------------------------------------------------------
+# Capture : interface eth0 de la sonde (sans adresse IP, mode promiscuous)
+# ---------------------------------------------------------------------
+af-packet:
+  - interface: eth0
+    cluster-id: 99
+    cluster-type: cluster_flow
+    defrag: yes
+    use-mmap: yes
+    tpacket-v3: yes
+
+# Les fonctions d'offloading de la carte (GRO/LRO) faussent la reconstruction
+# des flux ; elles sont désactivées avant le lancement de Suricata :
+#   sudo ethtool -K eth0 gro off lro off tso off gso off rx off tx off
+#   sudo ip link set eth0 promisc on
+
+# ---------------------------------------------------------------------
+# Règles : jeu Emerging Threats Open (suricata-update) + règles locales
+# ---------------------------------------------------------------------
+default-rule-path: /var/lib/suricata/rules
+
+rule-files:
+  - suricata.rules                   # généré par « sudo suricata-update »
+  - /etc/suricata/rules/local.rules  # nos règles personnalisées (sid 1000001+)
+
+classification-file: /etc/suricata/classification.config
+reference-config-file: /etc/suricata/reference.config
